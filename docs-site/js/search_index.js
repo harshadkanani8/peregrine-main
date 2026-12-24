@@ -37,7 +37,7 @@ const PEREGRINE_SEARCH_INDEX = [
     title: "Module 01: Application & Server Engine",
     category: "Module Reference",
     snippet: "peregrine::App coordinator, ServerConfig parameters, HTTPS/TLS 1.3 setup, and static directory mapping.",
-    keywords: ["app", "server", "serverconfig", "https", "tls", "ssl", "port", "host", "config", "socket_timeout_seconds"]
+    keywords: ["app", "server", "serverconfig", "https", "tls", "ssl", "port", "host", "config", "socket_timeout_seconds", "dual-stack", "ipv6", "reload_ssl_context", "accept_hook", "v1.2.0"]
   },
   {
     id: "module-config",
@@ -93,7 +93,7 @@ const PEREGRINE_SEARCH_INDEX = [
     title: "Module 07: Security & CSRF Defense",
     category: "Module Reference",
     snippet: "Multi-vector CSRF protection, constant-time XOR comparison, CWE-22 Path Traversal defense, and Slowloris mitigation.",
-    keywords: ["csrf", "security", "path traversal", "cwe-22", "slowloris", "protection", "token", "verify_token", "get_token"]
+    keywords: ["csrf", "security", "path traversal", "cwe-22", "slowloris", "protection", "token", "verify_token", "get_token", "secure_filename", "csrf_exempt_fn"]
   },
   {
     id: "module-template",
@@ -107,7 +107,7 @@ const PEREGRINE_SEARCH_INDEX = [
     title: "Module 09: File Uploads & MIME Engine",
     category: "Module Reference",
     snippet: "RFC 7578 multipart/form-data processor, UploadedFile disk persistence, and 30+ MIME type resolver.",
-    keywords: ["upload", "multipart", "form-data", "file", "mime", "content-type", "save", "guess_mime_type", "uploadedfile"]
+    keywords: ["upload", "multipart", "form-data", "file", "mime", "content-type", "save", "guess_mime_type", "uploadedfile", "spool_files_to_disk", "move_to", "open_stream", "secure_filename"]
   },
   {
     id: "module-concurrency",

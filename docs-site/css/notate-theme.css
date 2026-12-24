@@ -2210,3 +2210,105 @@ pre.output-content::-webkit-scrollbar-track,
     height: 40px;
   }
 }
+
+/* Independent Split-Pane Scrollbars on Desktop (Steady Sidebar + Independent Main Scrollbar) */
+@media (min-width: 993px) {
+  html,
+  body {
+    overflow: hidden;
+    height: 100%;
+  }
+
+  .layout {
+    height: calc(100vh - var(--top-nav-height));
+    height: calc(100dvh - var(--top-nav-height));
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .layout-side-nav {
+    position: relative;
+    top: 0;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .layout-main {
+    height: 100%;
+    max-width: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+}
+
+/* Interactive Table Filter Bar */
+.api-table-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0 8px 0;
+}
+.api-table-filter {
+  width: 100%;
+  max-width: 340px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.api-table-filter:focus {
+  border-color: var(--accent);
+}
+.api-table-count {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Individual Sphinx/Developer-Interface API Cards */
+.api-doc-card {
+  margin: 18px 0;
+  padding: 18px 20px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+}
+.api-doc-sig {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--bg-subtle);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--accent);
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+.api-doc-desc {
+  margin: 0 0 12px 0;
+  color: var(--text-main);
+}
+.api-doc-meta {
+  font-size: 0.88rem;
+  margin-top: 8px;
+}
+.api-doc-meta strong {
+  color: var(--text-main);
+}
+.api-doc-params {
+  margin: 6px 0 10px 18px;
+  padding: 0;
+}
+.api-doc-params li {
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+}

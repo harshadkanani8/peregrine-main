@@ -72,7 +72,7 @@ struct ServerConfig {
     }
 
     // Concurrency / performance options
-    size_t max_body_size = 64 * 1024 * 1024;  // 64 MB default for firmware and media packages
+    size_t max_body_size = 16 * 1024 * 1024;  // 16 MB default
     size_t thread_pool_size = 8;              // 8 worker threads default
     size_t max_queue_size = 64;               // Maximum queued pending requests
     int socket_timeout_seconds = 10;          // Socket read/write timeout in seconds

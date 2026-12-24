@@ -60,7 +60,7 @@ TEST_CASE(TypesSuite, ServerConfigDefaults) {
     EXPECT_EQ(cfg.host, "0.0.0.0");
     EXPECT_EQ(cfg.port, 5000);
     EXPECT_EQ(cfg.backlog, 128);
-    EXPECT_EQ(cfg.max_body_size, static_cast<size_t>(64 * 1024 * 1024));
+    EXPECT_EQ(cfg.max_body_size, static_cast<size_t>(16 * 1024 * 1024));
     EXPECT_EQ(cfg.thread_pool_size, static_cast<size_t>(8));
     EXPECT_EQ(cfg.max_queue_size, static_cast<size_t>(64));
     EXPECT_EQ(cfg.socket_timeout_seconds, 10);

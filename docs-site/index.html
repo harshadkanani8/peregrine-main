@@ -29,7 +29,7 @@
       <a href="#home" class="nav-brand">
         <img src="assets/logo.svg" alt="Peregrine Falcon Logo" class="nav-brand-logo-img">
         <span class="nav-brand-title">Peregrine++</span>
-        <span class="nav-brand-tag">v1.0.0</span>
+        <span class="nav-brand-tag">v1.2.0</span>
       </a>
     </div>
 
@@ -88,7 +88,7 @@
           <img src="assets/logo.svg" alt="Peregrine Falcon Logo" class="side-nav-mobile-logo" />
           <div class="side-nav-mobile-title-group">
             <span class="side-nav-mobile-title">Peregrine++</span>
-            <span class="side-nav-mobile-badge">v1.0.0</span>
+            <span class="side-nav-mobile-badge">v1.2.0</span>
           </div>
         </div>
         <button class="side-nav-close-btn" id="sideNavCloseBtn" aria-label="Close navigation menu" title="Close Menu">
@@ -238,7 +238,7 @@
         <!-- Sidebar Footer Badges -->
         <div class="side-nav-footer">
           <div class="side-nav-footer-badges">
-            <span class="side-nav-badge-pill">v1.0.0</span>
+            <span class="side-nav-badge-pill">v1.2.0</span>
             <span class="side-nav-badge-pill">C++11</span>
             <span class="side-nav-badge-pill">Zero-Dep</span>
           </div>
@@ -285,7 +285,7 @@
                   <polyline points="7 10 12 15 17 10"></polyline>
                   <line x1="12" y1="15" x2="12" y2="3"></line>
                 </svg>
-                <span>Download v1.0.0</span>
+                <span>Download v1.2.0</span>
               </a>
               <a href="https://github.com/harshadkanani8/peregrine-main" target="_blank" rel="noopener"
                 class="button button-outline" style="display: inline-flex; align-items: center; gap: 8px;">
@@ -984,7 +984,7 @@ Connection: close
                 standalone header copy, or pre-compiled offline PDF documentation manuals.
               </p>
               <div class="article-meta">
-                <span>Release: v1.0.0 Stable</span>
+                <span>Release: v1.2.0 Stable</span>
                 <span>•</span>
                 <span>License: Apache-2.0</span>
                 <span>•</span>
@@ -1024,11 +1024,11 @@ Connection: close
                 <div class="download-card">
                   <div class="download-card-header">
                     <span class="download-card-icon">📦</span>
-                    <span class="download-card-badge">v1.0.0 Stable</span>
+                    <span class="download-card-badge">v1.2.0 Stable</span>
                   </div>
                   <div class="download-card-title">Source ZIP Bundle</div>
                   <div class="download-card-desc">
-                    Download the complete, packaged archive of Peregrine v1.0.0 directly from GitHub for offline
+                    Download the complete, packaged archive of Peregrine v1.2.0 directly from GitHub for offline
                     deployment and air-gapped systems.
                   </div>
                   <a href="https://github.com/harshadkanani8/peregrine-main/archive/refs/heads/main.zip"
@@ -1146,7 +1146,7 @@ cmake --build build
 <span class="hl-function">FetchContent_Declare</span>(
     peregrine
     GIT_REPOSITORY https://github.com/harshadkanani8/peregrine-main.git
-    GIT_TAG        main <span class="hl-comment"># or tag: v1.0.0</span>
+    GIT_TAG        v1.2.0 <span class="hl-comment"># or tag: v1.2.0</span>
 )
 <span class="hl-function">FetchContent_MakeAvailable</span>(peregrine)
 
@@ -1586,6 +1586,18 @@ cmake --build build
                       <td>List of path prefixes exempt from automatic CSRF verification (e.g. webhooks).</td>
                     </tr>
                     <tr>
+                      <td><code>csrf_exempt_fn</code></td>
+                      <td><code>std::function&lt;bool(const Request&amp;)&gt;</code></td>
+                      <td><code>nullptr</code></td>
+                      <td>Dynamic predicate callback to exempt matching requests from CSRF checks.</td>
+                    </tr>
+                    <tr>
+                      <td><code>accept_hook</code></td>
+                      <td><code>std::function&lt;void(int)&gt;</code></td>
+                      <td><code>nullptr</code></td>
+                      <td>Optional per-connection hook executed immediately after <code>accept()</code> (e.g. QoS/DSCP marking).</td>
+                    </tr>
+                    <tr>
                       <td><code>import_name</code></td>
                       <td><code>std::string</code></td>
                       <td><code>"app"</code></td>
@@ -1764,7 +1776,13 @@ cmake --build build
                       <td><code>run(const ServerConfig&amp; config)</code></td>
                       <td><code>const ServerConfig&amp;</code></td>
                       <td><code>void</code></td>
-                      <td>Launches server with custom thread pool, queue bounds, and HTTPS TLS.</td>
+                      <td>Launches dual-stack IPv4/IPv6 server with custom thread pool, spooling, and HTTPS TLS.</td>
+                    </tr>
+                    <tr>
+                      <td><code>reload_ssl_context(const ServerConfig&amp; new_config)</code></td>
+                      <td><code>const ServerConfig&amp;</code></td>
+                      <td><code>bool</code></td>
+                      <td>Thread-safely swaps the active <code>SSL_CTX*</code> at runtime for zero-downtime certificate rotation.</td>
                     </tr>
                   </tbody>
                 </table>
@@ -2677,7 +2695,7 @@ Connection: close
                     <tr>
                       <td><code>files</code></td>
                       <td><code>std::vector&lt;UploadedFile&gt;</code></td>
-                      <td>Multipart file attachments uploaded via <code>multipart/form-data</code>.</td>
+                      <td>Uploaded file attachments (queryable via <code>has_file()</code>, <code>file()</code>, <code>files_by_name()</code>).</td>
                     </tr>
                     <tr>
                       <td><code>session</code></td>
@@ -3736,8 +3754,8 @@ Logged in! Session cookie emitted.</pre>
   Constant-Time Verification ----------&gt;| constant_time_equal(submitted, session_token)
                                         | Prevents timing-attack byte-leakage!
                                         v
-  Verification Failed? ----------------&gt;| Immediately emits HTTP 400 Bad Request
-                                        | &quot;CSRF token missing or invalid&quot;</code></pre>
+  Verification Failed? ----------------&gt;| Immediately emits HTTP 403 Forbidden (JSON)
+                                        | {&quot;success&quot;:false,&quot;csrf_error&quot;:true,&quot;status&quot;:403} + X-CSRF-Error: 1</code></pre>
               </div>
 
               <h2>Security Hardening Primitives</h2>
@@ -4026,7 +4044,27 @@ Connection: close
                     <tr>
                       <td><code>empty()</code></td>
                       <td><code>bool empty() const</code></td>
-                      <td>Returns true if data and filename are empty.</td>
+                      <td>Returns true if RAM payload, spooled temp file, and filename are empty.</td>
+                    </tr>
+                    <tr>
+                      <td><code>is_in_memory()</code></td>
+                      <td><code>bool is_in_memory() const</code></td>
+                      <td>Returns true when payload resides in RAM rather than a spooled temp file.</td>
+                    </tr>
+                    <tr>
+                      <td><code>move_to(path)</code></td>
+                      <td><code>bool move_to(const std::string&amp; path)</code></td>
+                      <td>Atomically renames spooled file to destination (with chunked copy fallback).</td>
+                    </tr>
+                    <tr>
+                      <td><code>open_stream()</code></td>
+                      <td><code>std::unique_ptr&lt;std::istream&gt; open_stream() const</code></td>
+                      <td>Opens a binary input stream over either the spooled file or RAM buffer.</td>
+                    </tr>
+                    <tr>
+                      <td><code>get_data()</code></td>
+                      <td><code>std::string get_data() const</code></td>
+                      <td>Returns the payload as a string (reading from disk if spooled).</td>
                     </tr>
                   </tbody>
                 </table>
@@ -4191,6 +4229,12 @@ Connection: close
                       <td>Minimum TLS protocol version (<code>"TLS_1_2"</code> or <code>"TLS_1_3"</code>).</td>
                     </tr>
                     <tr>
+                      <td><code>hardware_private_key</code></td>
+                      <td><code>EVP_PKEY*</code></td>
+                      <td><code>nullptr</code></td>
+                      <td>Optional hardware/in-memory private key handle (e.g. ATECC secure element).</td>
+                    </tr>
+                    <tr>
                       <td><code>max_body_size</code></td>
                       <td><code>size_t</code></td>
                       <td><code>16777216</code> (16MB)</td>
@@ -4213,6 +4257,24 @@ Connection: close
                       <td><code>int</code></td>
                       <td><code>10</code></td>
                       <td>Socket read/write timeout in seconds (Slowloris defense).</td>
+                    </tr>
+                    <tr>
+                      <td><code>max_file_memory_size</code></td>
+                      <td><code>size_t</code></td>
+                      <td><code>524288</code> (512KB)</td>
+                      <td>Threshold above which uploaded files spool to disk instead of RAM.</td>
+                    </tr>
+                    <tr>
+                      <td><code>spool_files_to_disk</code></td>
+                      <td><code>bool</code></td>
+                      <td><code>false</code></td>
+                      <td>Spools non-multipart/octet payloads &gt; <code>max_file_memory_size</code> to temp files.</td>
+                    </tr>
+                    <tr>
+                      <td><code>upload_temp_dir</code></td>
+                      <td><code>std::string</code></td>
+                      <td><code>""</code></td>
+                      <td>Directory for temporary upload spool files (empty uses system default).</td>
                     </tr>
                   </tbody>
                 </table>

@@ -303,7 +303,7 @@
     if (hash === "home") {
       if (homeView) homeView.style.display = "flex";
       if (articleView) articleView.style.display = "none";
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollMainToTop();
       return;
     }
 
@@ -346,9 +346,18 @@
       // Fallback to home
       homeView.style.display = "flex";
       if (articleView) articleView.style.display = "none";
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollMainToTop();
     } else if (scrollToElem) {
       scrollToElem.scrollIntoView({ behavior: "smooth" });
+    } else {
+      scrollMainToTop();
+    }
+  }
+
+  const layoutMain = document.querySelector(".layout-main");
+  function scrollMainToTop() {
+    if (layoutMain && window.innerWidth > 992) {
+      layoutMain.scrollTo({ top: 0, behavior: "smooth" });
     } else {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -362,16 +371,44 @@
   // ==========================================================================
   const backToTopBtn = document.getElementById("backToTopBtn");
   if (backToTopBtn) {
-    window.addEventListener("scroll", () => {
-      if (window.scrollY > 350) {
+    const updateBackToTop = () => {
+      const y = (layoutMain && window.innerWidth > 992) ? layoutMain.scrollTop : window.scrollY;
+      if (y > 350) {
         backToTopBtn.classList.add("visible");
       } else {
         backToTopBtn.classList.remove("visible");
       }
-    }, { passive: true });
+    };
+    window.addEventListener("scroll", updateBackToTop, { passive: true });
+    if (layoutMain) {
+      layoutMain.addEventListener("scroll", updateBackToTop, { passive: true });
+    }
 
-    backToTopBtn.addEventListener("click", () => {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
+    backToTopBtn.addEventListener("click", scrollMainToTop);
   }
 })();
+
+/* Interactive API Table Live Filter */
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".api-table-filter").forEach((input) => {
+    const wrapper = input.closest(".api-table-filter-bar")?.nextElementSibling;
+    const table = wrapper ? wrapper.querySelector("table.api-table") : null;
+    const countEl = input.parentElement.querySelector(".api-table-count");
+    if (!table) return;
+    const rows = Array.from(table.querySelectorAll("tbody tr"));
+    const updateCount = (vis) => {
+      if (countEl) countEl.textContent = `${vis} / ${rows.length} rows`;
+    };
+    updateCount(rows.length);
+    input.addEventListener("input", () => {
+      const q = input.value.trim().toLowerCase();
+      let visible = 0;
+      rows.forEach((tr) => {
+        const match = !q || tr.textContent.toLowerCase().includes(q);
+        tr.style.display = match ? "" : "none";
+        if (match) visible++;
+      });
+      updateCount(visible);
+    });
+  });
+});
