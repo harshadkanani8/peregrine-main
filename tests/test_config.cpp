@@ -34,6 +34,10 @@ TEST_CASE(ConfigSuite, FallbackDefaults) {
     EXPECT_EQ(cfg.get_int("NON_EXISTENT", 999), 999);
     EXPECT_TRUE(cfg.get_bool("NON_EXISTENT", true));
     EXPECT_FALSE(cfg.get_bool("NON_EXISTENT", false));
+
+    cfg["EMPTY_BOOL"] = "";
+    EXPECT_TRUE(cfg.get_bool("EMPTY_BOOL", true));
+    EXPECT_FALSE(cfg.get_bool("EMPTY_BOOL", false));
 }
 
 TEST_CASE(ConfigSuite, BooleanParsingVariations) {

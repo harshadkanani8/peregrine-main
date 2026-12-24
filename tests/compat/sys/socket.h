@@ -3,7 +3,9 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 typedef int socklen_t;
+#if !defined(_SSIZE_T_DEFINED) && !defined(__MINGW32__)
 typedef int ssize_t;
+#endif
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif

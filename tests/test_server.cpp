@@ -147,3 +147,21 @@ TEST_CASE(ServerSuite, CreateSslContextSuccessWithEcdsaCert) {
         std::remove(key_file.c_str());
     }
 }
+
+TEST_CASE(ServerSuite, RejectForgedSpooledBodyHeader) {
+    std::string raw =
+        "POST /upload HTTP/1.1\r\n"
+        "Host: localhost:5000\r\n"
+        "X-Peregrine-Spooled-Body: /etc/passwd\r\n"
+        "Content-Type: application/octet-stream\r\n"
+        "Content-Length: 4\r\n"
+        "\r\n"
+        "data";
+
+    Request req = detail::parse_request(raw);
+    EXPECT_EQ(req.header("x-peregrine-spooled-body"), "");
+    EXPECT_EQ(req.files.size(), static_cast<size_t>(1));
+    EXPECT_TRUE(req.files[0].is_in_memory());
+    EXPECT_EQ(req.files[0].temp_file_path, "");
+    EXPECT_EQ(req.files[0].data, "data");
+}

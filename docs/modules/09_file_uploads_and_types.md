@@ -38,20 +38,81 @@ Defined in `include/peregrine/types.hpp`.
 
 ```cpp
 struct UploadedFile {
-    std::string field_name;    // <input name="..."> attribute
-    std::string filename;      // Original client filename (e.g. "photo.png")
-    std::string content_type;  // Part MIME type (e.g. "image/png")
-    std::string data;          // Raw binary payload
+    std::string field_name;     // <input name="..."> attribute
+    std::string filename;       // Original client filename (e.g. "photo.png")
+    std::string content_type;   // Part MIME type (e.g. "image/png")
+    std::string data;           // In-memory binary payload
+    std::string temp_file_path; // Path to spooled temporary file if stored on disk
+
+    // Returns true if payload resides in RAM
+    bool is_in_memory() const;
 
     // Saves the uploaded file content to disk in binary mode
     bool save(const std::string& path) const;
 
+    // Moves or renames the file to the destination path (atomic rename on same filesystem)
+    bool move_to(const std::string& path);
+
+    // Opens an input stream for reading the file content (binary mode)
+    std::unique_ptr<std::istream> open_stream() const;
+
     // Size of the uploaded binary in bytes
     size_t size() const;
 
-    // Returns true if no data or filename was supplied
+    // Returns true if no data, temp file, or filename was supplied
     bool empty() const;
+
+    // Returns payload as string (reads from temp file if spooled)
+    std::string get_data() const;
 };
+```
+
+---
+
+### Ergonomic File Querying on `Request`
+
+Peregrine provides Flask-style helper methods on `peregrine::Request`:
+
+```cpp
+app.post("/upload", [](peregrine::Request& req) {
+    // 1. Check if a specific file field was submitted
+    if (!req.has_file("profile_image")) {
+        return peregrine::Response::text("Missing profile_image field", 400);
+    }
+
+    // 2. Direct lookup for a single file
+    const peregrine::UploadedFile* file = req.file("profile_image");
+    if (!file || file->empty()) {
+        return peregrine::Response::text("No file selected", 400);
+    }
+
+    // 3. Multi-file uploads (<input type="file" name="photos" multiple>)
+    std::vector<peregrine::UploadedFile> photos = req.files_by_name("photos");
+    for (const auto& photo : photos) {
+        photo.save("uploads/" + peregrine::secure_filename(photo.filename));
+    }
+
+    return peregrine::Response::text("Upload processed successfully");
+});
+```
+
+---
+
+### Path Traversal Defense (`secure_filename`)
+
+Defined in `include/peregrine/helpers.hpp`.
+
+Always sanitize client-provided filenames before writing to the filesystem using `peregrine::secure_filename()`. This provides robust defense against Directory Traversal (CWE-22) attacks:
+
+```cpp
+#include "peregrine/helpers.hpp"
+
+std::string clean = peregrine::secure_filename(file.filename);
+// "../../../../etc/passwd"  => "etc_passwd"
+// "C:\Windows\explorer.exe" => "C__Windows_explorer.exe"
+// "CON.txt"                 => "_CON.txt"
+// "... secret.sh ..."       => "secret.sh"
+file.save("uploads/" + clean);
 ```
 
 ---

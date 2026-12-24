@@ -68,3 +68,13 @@ TEST_CASE(HelpersSuite, PathTraversalDefenseInReadStaticFile) {
 
     std::remove(tmp_file.c_str());
 }
+
+TEST_CASE(HelpersSuite, SecureFilenameSanitization) {
+    EXPECT_EQ(secure_filename(""), "uploaded_file.bin");
+    EXPECT_EQ(secure_filename("..."), "uploaded_file.bin");
+    EXPECT_EQ(secure_filename("../../../../etc/passwd"), "etc_passwd");
+    EXPECT_EQ(secure_filename("C:\\Windows\\explorer.exe"), "C__Windows_explorer.exe");
+    EXPECT_EQ(secure_filename("CON.txt"), "_CON.txt");
+    EXPECT_EQ(secure_filename("my report (final).pdf"), "my_report_final.pdf");
+    EXPECT_EQ(secure_filename("..secret.sh.."), "secret.sh");
+}
