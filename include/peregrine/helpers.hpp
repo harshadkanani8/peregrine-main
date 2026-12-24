@@ -139,4 +139,67 @@ inline Response send_from_directory(const std::string& directory, const std::str
     return r;
 }
 
+// ----------------------------------------------------------------------------
+// Filename Sanitization / Path Traversal Defense (CWE-22)
+// Provides Werkzeug-compatible secure_filename() functionality
+// ----------------------------------------------------------------------------
+
+inline std::string secure_filename(const std::string& filename) {
+    if (filename.empty()) return "uploaded_file.bin";
+
+    std::string clean;
+    clean.reserve(filename.size());
+
+    // 1. Filter characters: replace directory separators and control characters with '_'
+    // Keep only ASCII alphanumeric, '.', '_', '-'
+    for (char c : filename) {
+        if (c == '/' || c == '\\' || c == ':' || c == '\0') {
+            clean += '_';
+        } else if ((c >= 'a' && c <= 'z') ||
+                   (c >= 'A' && c <= 'Z') ||
+                   (c >= '0' && c <= '9') ||
+                   c == '.' || c == '_' || c == '-') {
+            clean += c;
+        } else if (c == ' ' || c == '\t') {
+            clean += '_';
+        }
+    }
+
+    // 2. Strip leading dots, underscores, and spaces
+    size_t start = clean.find_first_not_of("._ ");
+    if (start == std::string::npos) {
+        return "uploaded_file.bin";
+    }
+    size_t end = clean.find_last_not_of("._ ");
+    clean = clean.substr(start, end - start + 1);
+
+    // 3. Prevent directory traversal tokens ("..")
+    while (clean.find("..") != std::string::npos) {
+        clean.replace(clean.find(".."), 2, "_");
+    }
+
+    // 4. Windows reserved device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9)
+    static const char* const reserved[] = {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    std::string stem = clean;
+    auto dot_pos = stem.find('.');
+    if (dot_pos != std::string::npos) {
+        stem = stem.substr(0, dot_pos);
+    }
+    std::string upper_stem = to_upper(stem);
+
+    for (const char* res : reserved) {
+        if (upper_stem == res) {
+            clean = "_" + clean;
+            break;
+        }
+    }
+
+    return clean.empty() ? "uploaded_file.bin" : clean;
+}
+
 }  // namespace peregrine

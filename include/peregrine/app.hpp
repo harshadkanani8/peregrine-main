@@ -25,15 +25,19 @@
 #pragma once
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <chrono>
+#include <cstring>
 #include <functional>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
@@ -71,12 +75,18 @@ public:
     // CSRF Protection
     bool csrf_protect = false;
     std::vector<std::string> csrf_exempt_paths;
+    std::function<bool(const Request&)> csrf_exempt_fn;
 
     // Application identification & Static/Template directory configuration
     std::string import_name = "app";
     std::string static_folder = "";
     std::string static_url_path = "";
     std::string template_folder = "templates";
+
+    // Optional hook run on every accepted client socket, right after accept()
+    // and before the connection is handed to a worker (plain HTTP and HTTPS).
+    // Use it for per-connection socket setup such as QoS/DSCP marking.
+    std::function<void(int)> accept_hook;
 
     App() = default;
 
@@ -236,6 +246,9 @@ public:
             r.status = 200;
             r.body = std::move(body);
             r.headers["Content-Type"] = "text/html; charset=utf-8";
+            r.headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+            r.headers["Pragma"] = "no-cache";
+            r.headers["Expires"] = "0";
             return r;
         });
 
@@ -268,6 +281,9 @@ public:
                 r.status = 200;
                 r.body = std::move(idx_body);
                 r.headers["Content-Type"] = "text/html; charset=utf-8";
+                r.headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+                r.headers["Pragma"] = "no-cache";
+                r.headers["Expires"] = "0";
                 return r;
             }
 
@@ -287,6 +303,25 @@ public:
         run(cfg);
     }
 
+    bool reload_ssl_context(const ServerConfig& new_config) {
+        if (new_config.protocol != Protocol::HTTPS) return false;
+        SSL_CTX* new_ctx = detail::create_ssl_context(new_config);
+        if (!new_ctx) {
+            std::cerr << "[Peregrine] Failed to initialize new HTTPS context during reload\n";
+            return false;
+        }
+        SSL_CTX* old_ctx = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(ssl_ctx_mutex_);
+            old_ctx = active_ssl_ctx_.exchange(new_ctx);
+        }
+        if (old_ctx) {
+            SSL_CTX_free(old_ctx);
+        }
+        std::cout << "[Peregrine] Live TLS context reloaded successfully\n";
+        return true;
+    }
+
     void run(const ServerConfig& config) {
         if (!static_folder.empty()) {
             if (static_url_path == "" || static_url_path == "/") {
@@ -296,43 +331,87 @@ public:
             }
         }
 
-        SSL_CTX* ssl_ctx = nullptr;
         if (config.protocol == Protocol::HTTPS) {
-            ssl_ctx = detail::create_ssl_context(config);
-            if (!ssl_ctx) {
+            SSL_CTX* ctx = detail::create_ssl_context(config);
+            if (!ctx) {
                 std::cerr << "Failed to initialize HTTPS context. Terminating.\n";
                 return;
             }
+            active_ssl_ctx_.store(ctx);
         }
 
-        int server_fd = socket(AF_INET, SOCK_STREAM, 0);
+        // Dual-stack listener: one AF_INET6 socket with IPV6_V6ONLY off accepts
+        // both IPv6 and IPv4 (as ::ffff:a.b.c.d) clients. Falls back to a plain
+        // IPv4 socket if the kernel has no IPv6 support.
+        bool use_v6 = true;
+#ifdef SOCK_CLOEXEC
+        int server_fd = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (server_fd < 0) {
+            use_v6 = false;
+            server_fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        }
+#else
+        int server_fd = socket(AF_INET6, SOCK_STREAM, 0);
+        if (server_fd < 0) {
+            use_v6 = false;
+            server_fd = socket(AF_INET, SOCK_STREAM, 0);
+        }
+#endif
         if (server_fd < 0) {
             perror("socket failed");
-            if (ssl_ctx) SSL_CTX_free(ssl_ctx);
+            SSL_CTX* old_ctx = active_ssl_ctx_.exchange(nullptr);
+            if (old_ctx) SSL_CTX_free(old_ctx);
             return;
         }
 
         int opt = 1;
         setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_port = htons(static_cast<uint16_t>(config.port));
-        if (inet_pton(AF_INET, config.host.c_str(), &address.sin_addr) <= 0) {
-            address.sin_addr.s_addr = INADDR_ANY;
+        int bind_rc = -1;
+        if (use_v6) {
+            int off = 0;
+            setsockopt(server_fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof(off));
+
+            sockaddr_in6 address6{};
+            address6.sin6_family = AF_INET6;
+            address6.sin6_port = htons(static_cast<uint16_t>(config.port));
+            in_addr v4{};
+            if (config.host.empty() || config.host == "0.0.0.0" || config.host == "::") {
+                address6.sin6_addr = in6addr_any;                 // all v4 + v6
+            } else if (inet_pton(AF_INET6, config.host.c_str(), &address6.sin6_addr) == 1) {
+                // explicit IPv6 literal, used as-is
+            } else if (inet_pton(AF_INET, config.host.c_str(), &v4) == 1) {
+                // explicit IPv4 literal -> v4-mapped (::ffff:a.b.c.d)
+                address6.sin6_addr.s6_addr[10] = 0xff;
+                address6.sin6_addr.s6_addr[11] = 0xff;
+                std::memcpy(&address6.sin6_addr.s6_addr[12], &v4, sizeof(v4));
+            } else {
+                address6.sin6_addr = in6addr_any;
+            }
+            bind_rc = bind(server_fd, (struct sockaddr*)&address6, sizeof(address6));
+        } else {
+            sockaddr_in address{};
+            address.sin_family = AF_INET;
+            address.sin_port = htons(static_cast<uint16_t>(config.port));
+            if (inet_pton(AF_INET, config.host.c_str(), &address.sin_addr) <= 0) {
+                address.sin_addr.s_addr = INADDR_ANY;
+            }
+            bind_rc = bind(server_fd, (struct sockaddr*)&address, sizeof(address));
         }
 
-        if (bind(server_fd, (struct sockaddr*)&address, sizeof(address)) < 0) {
+        if (bind_rc < 0) {
             perror("bind failed");
             close(server_fd);
-            if (ssl_ctx) SSL_CTX_free(ssl_ctx);
+            SSL_CTX* old_ctx = active_ssl_ctx_.exchange(nullptr);
+            if (old_ctx) SSL_CTX_free(old_ctx);
             return;
         }
 
         if (listen(server_fd, config.backlog) < 0) {
             perror("listen failed");
             close(server_fd);
-            if (ssl_ctx) SSL_CTX_free(ssl_ctx);
+            SSL_CTX* old_ctx = active_ssl_ctx_.exchange(nullptr);
+            if (old_ctx) SSL_CTX_free(old_ctx);
             return;
         }
 
@@ -353,7 +432,10 @@ public:
         std::cout << "======================================================================\033[0m\n\n";
 
         std::cout << " * Serving Peregrine C++ Web Framework\n";
-        std::cout << " * Running on " << scheme << "://" << config.host << ":" << config.port << "/\n";
+        std::cout << " * Running on " << scheme << "://"
+                  << (config.host.find(':') != std::string::npos ? "[" + config.host + "]" : config.host)
+                  << ":" << config.port << "/\n"
+                  << " * Listening on      : " << (use_v6 ? "IPv4 + IPv6 (dual-stack)" : "IPv4 only") << "\n";
 
         // Initialize C++11 Thread Pool for bounded concurrent request execution
         ThreadPool pool(config.thread_pool_size, config.max_queue_size);
@@ -362,10 +444,15 @@ public:
         std::cout << " * Press CTRL+C to quit\n\n";
 
         while (true) {
-            sockaddr_in client_addr{};
+            sockaddr_storage client_addr{};
             socklen_t addrlen = sizeof(client_addr);
             int client_fd = accept(server_fd, (struct sockaddr*)&client_addr, &addrlen);
             if (client_fd < 0) continue;
+#ifdef FD_CLOEXEC
+            fcntl(client_fd, F_SETFD, FD_CLOEXEC);
+#endif
+
+            if (accept_hook) accept_hook(client_fd);
 
             // Apply socket read/write timeouts (protects against Slowloris hanging attacks)
             if (config.socket_timeout_seconds > 0) {
@@ -376,14 +463,38 @@ public:
                 setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&tv), sizeof(tv));
             }
 
-            char client_ip[INET_ADDRSTRLEN] = "127.0.0.1";
-            inet_ntop(AF_INET, &client_addr.sin_addr, client_ip, sizeof(client_ip));
+            char client_ip[INET6_ADDRSTRLEN] = "127.0.0.1";
+            if (client_addr.ss_family == AF_INET6) {
+                const sockaddr_in6* a6 = reinterpret_cast<const sockaddr_in6*>(&client_addr);
+                if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
+                    // IPv4 client on the dual-stack socket: report plain dotted-quad
+                    in_addr a4{};
+                    std::memcpy(&a4, &a6->sin6_addr.s6_addr[12], sizeof(a4));
+                    inet_ntop(AF_INET, &a4, client_ip, sizeof(client_ip));
+                } else {
+                    inet_ntop(AF_INET6, &a6->sin6_addr, client_ip, sizeof(client_ip));
+                }
+            } else if (client_addr.ss_family == AF_INET) {
+                const sockaddr_in* a4 = reinterpret_cast<const sockaddr_in*>(&client_addr);
+                inet_ntop(AF_INET, &a4->sin_addr, client_ip, sizeof(client_ip));
+            }
             std::string remote_addr(client_ip);
 
             if (config.protocol == Protocol::HTTPS) {
-                SSL* ssl = SSL_new(ssl_ctx);
+                SSL* ssl = nullptr;
+                {
+                    std::lock_guard<std::mutex> lock(ssl_ctx_mutex_);
+                    SSL_CTX* cur_ctx = active_ssl_ctx_.load();
+                    if (cur_ctx) {
+                        ssl = SSL_new(cur_ctx);
+                    }
+                }
+                if (!ssl) {
+                    close(client_fd);
+                    continue;
+                }
                 SSL_set_fd(ssl, client_fd);
-                bool queued = pool.enqueue([this, ssl, client_fd, scheme, remote_addr]() {
+                bool queued = pool.enqueue([this, ssl, client_fd, scheme, remote_addr, config]() {
                     if (SSL_accept(ssl) <= 0) {
                         ERR_print_errors_fp(stderr);
                         SSL_shutdown(ssl);
@@ -392,7 +503,7 @@ public:
                         return;
                     }
                     Connection conn(client_fd, ssl);
-                    handle_connection(conn, scheme, remote_addr);
+                    handle_connection(conn, scheme, remote_addr, config);
                 });
 
                 if (!queued) {
@@ -402,9 +513,9 @@ public:
                     close(client_fd);
                 }
             } else {
-                bool queued = pool.enqueue([this, client_fd, scheme, remote_addr]() {
+                bool queued = pool.enqueue([this, client_fd, scheme, remote_addr, config]() {
                     Connection conn(client_fd);
-                    handle_connection(conn, scheme, remote_addr);
+                    handle_connection(conn, scheme, remote_addr, config);
                 });
 
                 if (!queued) {
@@ -423,23 +534,27 @@ public:
 
         pool.stop();
         close(server_fd);
-        if (ssl_ctx) SSL_CTX_free(ssl_ctx);
+        SSL_CTX* old_ctx = active_ssl_ctx_.exchange(nullptr);
+        if (old_ctx) SSL_CTX_free(old_ctx);
     }
 
 private:
+    std::mutex ssl_ctx_mutex_;
+    std::atomic<SSL_CTX*> active_ssl_ctx_{nullptr};
     Router router_;
     std::vector<std::function<void(Request&)>> before_;
     std::vector<std::function<void(Request&, Response&)>> after_;
     std::map<int, std::function<Response(Request&)>> error_handlers_;
 
-    void handle_connection(Connection conn, std::string scheme, std::string remote_addr) {
-        std::string raw = detail::read_full_request(conn, 16 * 1024 * 1024);
+    void handle_connection(Connection conn, std::string scheme, std::string remote_addr, const ServerConfig& server_cfg = ServerConfig()) {
+        std::string spooled_file;
+        std::string raw = detail::read_full_request(conn, server_cfg, &spooled_file);
         if (raw.empty()) {
             conn.close_conn();
             return;
         }
 
-        Request req = detail::parse_request(raw);
+        Request req = detail::parse_request(raw, server_cfg.max_file_memory_size, server_cfg.upload_temp_dir, spooled_file);
         req.scheme = std::move(scheme);
         req.remote_addr = std::move(remote_addr);
 
@@ -479,17 +594,23 @@ private:
         }
 
         if (csrf_protect && is_mutating_method(req.method)) {
-            bool exempt = false;
-            for (const auto& p : csrf_exempt_paths) {
-                if (req.path == p) {
-                    exempt = true;
-                    break;
+            bool exempt = (csrf_exempt_fn && csrf_exempt_fn(req));
+            if (!exempt) {
+                for (const auto& p : csrf_exempt_paths) {
+                    if (req.path == p) {
+                        exempt = true;
+                        break;
+                    }
                 }
             }
             if (!exempt && !csrf::verify_token(req)) {
-                Response res = run_error(400, req);
-                res.body = "CSRF Token verification failed";
-                res.headers["Content-Type"] = "text/plain; charset=utf-8";
+                Json err = Json::object();
+                err["success"] = false;
+                err["error"] = "CSRF token verification failed";
+                err["csrf_error"] = true;
+                err["status"] = 403;
+                Response res = Response::json(err, 403);
+                res.set_header("X-CSRF-Error", "1");
                 std::string out = detail::serialize_response(res);
                 conn.write(out.data(), out.size());
                 conn.close_conn();

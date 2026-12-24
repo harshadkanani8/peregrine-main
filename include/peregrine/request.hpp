@@ -23,6 +23,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -90,6 +91,64 @@ struct Request {
 
     bool has_form(const std::string& name) const {
         return form.count(name) > 0;
+    }
+
+    // ------------------------------------------------------------------------
+    // Uploaded Files accessors (Flask-style ergonomic lookup)
+    // ------------------------------------------------------------------------
+
+    // Returns true if an uploaded file with the given field name exists
+    bool has_file(const std::string& field_name) const {
+        for (const auto& f : files) {
+            if (f.field_name == field_name) return true;
+        }
+        return false;
+    }
+
+    // Returns a pointer to the first UploadedFile matching field_name, or nullptr if not found
+    const UploadedFile* file(const std::string& field_name) const {
+        for (const auto& f : files) {
+            if (f.field_name == field_name) return &f;
+        }
+        return nullptr;
+    }
+
+    // Returns all UploadedFiles matching field_name (e.g. for multi-file form inputs)
+    std::vector<UploadedFile> files_by_name(const std::string& field_name) const {
+        std::vector<UploadedFile> matched;
+        for (const auto& f : files) {
+            if (f.field_name == field_name) {
+                matched.push_back(f);
+            }
+        }
+        return matched;
+    }
+
+    // ------------------------------------------------------------------------
+    // RAII Temporary File Lifecycle Tracking (Auto-cleanup on destruction)
+    // ------------------------------------------------------------------------
+    struct TempFileTracker {
+        std::vector<std::string> paths;
+        ~TempFileTracker() {
+            for (const auto& p : paths) {
+                if (!p.empty()) std::remove(p.c_str());
+            }
+        }
+    };
+    std::shared_ptr<TempFileTracker> temp_tracker = std::make_shared<TempFileTracker>();
+
+    void track_temp_file(const std::string& path) {
+        if (temp_tracker && !path.empty()) {
+            temp_tracker->paths.push_back(path);
+        }
+    }
+
+    void untrack_temp_file(const std::string& path) {
+        if (temp_tracker && !path.empty()) {
+            for (auto& p : temp_tracker->paths) {
+                if (p == path) p.clear();
+            }
+        }
     }
 
     std::string cookie(const std::string& name, const std::string& def = "") const {

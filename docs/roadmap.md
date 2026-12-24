@@ -27,7 +27,7 @@ This document outlines the architectural analysis, competitive benchmarking, and
 
 ## 1. Executive Summary
 
-Peregrine was engineered as a **lightweight, modern, header-only C++11 web framework** providing a high-productivity developer experience akin to Python's Flask, combined with the raw execution speed, determinism, and minimal footprint of native compiled C++.
+Peregrine was engineered as a **lightweight, modern, header-only C++11 web framework** providing a high-productivity, expressive developer experience combined with the raw execution speed, determinism, and minimal footprint of native compiled C++.
 
 To ensure Peregrine remains a premier choice for embedded systems, microservices, and high-performance edge computing, this roadmap identifies architectural optimizations and protocol additions inspired by modern networking standards and peer frameworks.
 
@@ -36,7 +36,7 @@ To ensure Peregrine remains a premier choice for embedded systems, microservices
 ## 2. Competitive Benchmark Analysis
 
 ### Peregrine vs. Crow
-* **Crow Overview**: A C++14/17 microframework inspired by Flask, using Boost.Asio for its asynchronous event loop.
+* **Crow Overview**: A C++14/17 microframework using Boost.Asio for its asynchronous event loop.
 * **Architectural Differences**:
   - *Dependencies*: Crow requires Boost.Asio (or standalone Asio), introducing substantial compile-time overhead and complex template instantiations. Peregrine is **strictly header-only C++11** with zero mandatory third-party dependencies beyond standard POSIX/Winsock sockets and optional OpenSSL.
   - *Portability*: Peregrine compiles cleanly on resource-constrained embedded toolchains (e.g., 32-bit ARM Linux, GCC 4.8+) without triggering ABI warnings (such as GCC's `-Wpsabi` on 32-bit ARM due to Peregrine's PIMPL JSON design).
@@ -78,7 +78,7 @@ To ensure Peregrine remains a premier choice for embedded systems, microservices
 ## 3. Current Architectural Strengths
 
 Peregrine already excels in several critical areas:
-1. **Developer Experience**: Intuitive Flask-style API with dynamic route parameter binding (`<int:id>`, `<string:slug>`, `<path:filepath>`).
+1. **Developer Experience**: Intuitive, expressive API with dynamic route parameter binding (`<int:id>`, `<string:slug>`, `<path:filepath>`).
 2. **Production Security**: Built-in HMAC-SHA256 session tampering prevention, key rotation fallbacks, constant-time token comparison, and strict CWE-22 Path Traversal guards.
 3. **Embedded Optimization**: The PIMPL-refactored JSON engine maintains a strict 4-byte/8-byte pointer size, preventing ARM ABI calling convention diagnostics across embedded compiler toolchains.
 4. **Single-Page Application (SPA) Integration**: First-class `serve_spa()` handles index fallback, assets, and API pass-through with a single function call.

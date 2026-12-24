@@ -35,7 +35,7 @@ public:
         values_["SESSION_COOKIE_NAME"] = "session";
         values_["PERMANENT_SESSION_LIFETIME"] = "86400";  // 24 hours
         values_["SESSION_COOKIE_HTTPONLY"] = "true";
-        values_["SESSION_COOKIE_SECURE"] = "false";
+        values_["SESSION_COOKIE_SECURE"] = "";
         values_["SESSION_COOKIE_SAMESITE"] = "Lax";
         values_["MAX_CONTENT_LENGTH"] = "16777216";       // 16 MB
     }
@@ -61,7 +61,7 @@ public:
 
     bool get_bool(const std::string& key, bool def = false) const {
         auto it = values_.find(key);
-        if (it == values_.end()) return def;
+        if (it == values_.end() || it->second.empty()) return def;
         std::string val = it->second;
         return (val == "1" || val == "true" || val == "True" || val == "YES" || val == "yes");
     }

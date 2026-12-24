@@ -23,6 +23,12 @@
 // ============================================================================
 #pragma once
 
+#include <cerrno>
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <poll.h>
+#endif
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -41,9 +47,48 @@ public:
 
     ssize_t read(char* buf, size_t len) {
         if (ssl_) {
-            return SSL_read(ssl_, buf, static_cast<int>(len));
+            while (true) {
+                int ret = SSL_read(ssl_, buf, static_cast<int>(len));
+                if (ret > 0) return ret;
+                int err = SSL_get_error(ssl_, ret);
+                if (err == SSL_ERROR_WANT_READ) {
+#ifdef _WIN32
+                    WSAPOLLFD pfd{};
+                    pfd.fd = static_cast<SOCKET>(fd_);
+                    pfd.events = POLLIN;
+                    int pr = WSAPoll(&pfd, 1, 10000);
+#else
+                    struct pollfd pfd;
+                    pfd.fd = fd_;
+                    pfd.events = POLLIN;
+                    int pr = poll(&pfd, 1, 10000);
+#endif
+                    if (pr > 0 && (pfd.revents & POLLIN)) continue;
+                    return -1;
+                }
+                if (err == SSL_ERROR_WANT_WRITE) {
+#ifdef _WIN32
+                    WSAPOLLFD pfd{};
+                    pfd.fd = static_cast<SOCKET>(fd_);
+                    pfd.events = POLLOUT;
+                    int pr = WSAPoll(&pfd, 1, 10000);
+#else
+                    struct pollfd pfd;
+                    pfd.fd = fd_;
+                    pfd.events = POLLOUT;
+                    int pr = poll(&pfd, 1, 10000);
+#endif
+                    if (pr > 0 && (pfd.revents & POLLOUT)) continue;
+                    return -1;
+                }
+                return ret;
+            }
         }
-        return recv(fd_, buf, len, 0);
+        while (true) {
+            ssize_t ret = recv(fd_, buf, len, 0);
+            if (ret < 0 && errno == EINTR) continue;
+            return ret;
+        }
     }
 
     ssize_t write(const char* buf, size_t len) {

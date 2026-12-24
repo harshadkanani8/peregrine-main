@@ -55,11 +55,13 @@ app.route("/api/upload", {"POST", "PUT"}, [](Request& req) {
 * `void serve_spa(const std::string& dist_dir = "dist", const std::string& index_file = "index.html", const std::string& api_prefix = "api")`
   * Intelligently serves a Single Page Application (React/Vue). Routes unknown paths to `index.html` unless the path starts with `api_prefix`, in which case it returns a 404 JSON error.
 
-#### Server Execution
+#### Server Execution & TLS Reload
 * `void run(const std::string& host, int port)`
-  * Starts the HTTP server on the given IP address and port.
+  * Starts the dual-stack IPv4/IPv6 HTTP server on the given IP address and port.
 * `void run(const ServerConfig& config)`
-  * Starts the server using advanced configurations (like HTTPS/TLS support).
+  * Starts the server using advanced configurations (like HTTPS/TLS support, thread pool sizing, and upload spooling).
+* `bool reload_ssl_context(const ServerConfig& new_config)`
+  * Thread-safely swaps the active `SSL_CTX*` at runtime for zero-downtime certificate rotation.
 
 ---
 

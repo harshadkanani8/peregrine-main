@@ -259,7 +259,13 @@ inline bool verify_and_load_session(const std::string& secret_key,
             std::chrono::system_clock::now().time_since_epoch())
             .count());
 
-    if (now < issued_at || (now - issued_at) > static_cast<uint64_t>(max_age_seconds)) {
+    // Allow up to 5 seconds clock skew tolerance for NTP time adjustments, RTC sync, and multi-core jitter
+    const uint64_t clock_skew_leeway_sec = 5;
+    if ((now + clock_skew_leeway_sec) < issued_at) {
+        return false;  // Token issued too far in the future
+    }
+
+    if (now > issued_at && (now - issued_at) > static_cast<uint64_t>(max_age_seconds)) {
         return false;  // Expired
     }
 

@@ -2,7 +2,7 @@
 
 Welcome to the comprehensive user guide for the **Peregrine** C++ Web Framework. This guide is designed to take you from a basic "Hello World" application to building complex, modular web architectures in C++.
 
-If you are coming from Python's Flask, the concepts and API design here will feel incredibly familiar.
+Its clean, expressive API design enables intuitive, ergonomic web service development in modern C++.
 
 ---
 
@@ -164,7 +164,7 @@ return res;
 
 ## 5. Secure Sessions & Cookies
 
-Peregrine implements a secure, cryptographically signed cookie session engine identical to Flask's.
+Peregrine implements a secure, stateless, cryptographically signed cookie session engine using HMAC-SHA256.
 
 ### Setting up Sessions
 You **must** provide a `secret_key` to use sessions.

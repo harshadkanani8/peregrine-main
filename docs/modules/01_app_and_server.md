@@ -68,6 +68,8 @@ peregrine::App app("my_service", "dist", "");
 * `int session_lifetime_seconds`: Expiration duration for permanent sessions in seconds (default: `86400` / 24 hours).
 * `bool csrf_protect`: Flag indicating whether CSRF protection is active (default: `false`).
 * `std::vector<std::string> csrf_exempt_paths`: Paths excluded from CSRF validation.
+* `std::function<bool(const Request&)> csrf_exempt_fn`: Dynamic predicate callback to exempt requests from CSRF checks.
+* `std::function<void(int)> accept_hook`: Optional hook executed on each accepted client socket FD right after `accept()` (useful for QoS/DSCP marking).
 * `std::string static_folder`: Path to directory containing static assets.
 * `std::string static_url_path`: Base URL prefix for static assets.
 * `std::string template_folder`: Folder path where templates are located (default: `"templates"`).
@@ -177,10 +179,14 @@ int main() {
 | `ssl_ciphersuites` | `std::string` | `""` | TLS 1.3 ciphersuites (e.g. `TLS_AES_128_GCM_SHA256:...`). |
 | `ssl_groups_list` | `std::string` | `""` | Elliptic curve groups/curves list (e.g. `"P-256"` or `"X25519:P-256"`). |
 | `ssl_options_flags` | `long` | `0` | Additional custom bitmask flags passed to `SSL_CTX_set_options`. |
+| `hardware_private_key` | `EVP_PKEY*` | `nullptr` | Optional in-memory/hardware private key handle (e.g. ATECC secure element). |
 | `max_body_size`| `size_t` | `16777216` (16 MB) | Maximum permitted incoming request body size in bytes. |
 | `thread_pool_size` | `size_t` | `8` | Number of worker threads allocated at startup. |
 | `max_queue_size` | `size_t` | `64` | Maximum pending connections queued before rejecting load. |
 | `socket_timeout_seconds` | `int` | `10` | Read and write socket timeout in seconds. |
+| `max_file_memory_size` | `size_t` | `524288` (512 KB) | Threshold above which uploaded files spool to disk instead of RAM. |
+| `spool_files_to_disk` | `bool` | `false` | Force spooling non-multipart/octet payloads > `max_file_memory_size` to temporary files. |
+| `upload_temp_dir` | `std::string` | `""` | Directory for temporary upload spool files (empty uses system/app default). |
 
 #### Hardened ECDSA P-256 Cipher Helper
 

@@ -55,9 +55,9 @@ CSRF attacks trick authenticated users into submitting malicious state-changing 
    ```
 2. When CSRF protection is active, Peregrine automatically validates every mutating HTTP method (`POST`, `PUT`, `PATCH`, `DELETE`).
 3. Safe methods (`GET`, `HEAD`, `OPTIONS`) are exempt from CSRF checks.
-4. If a mutating request arrives without a valid token matching the signed session token, Peregrine terminates processing immediately and emits an `HTTP 400 Bad Request` error:
-   ```text
-   CSRF Token verification failed
+4. If a mutating request arrives without a valid token matching the signed session token, Peregrine terminates processing immediately and emits an `HTTP 403 Forbidden` JSON error (with `X-CSRF-Error: 1`):
+   ```json
+   {"success":false,"error":"CSRF token verification failed","csrf_error":true,"status":403}
    ```
 
 ---

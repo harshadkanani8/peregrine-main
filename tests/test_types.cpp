@@ -64,6 +64,10 @@ TEST_CASE(TypesSuite, ServerConfigDefaults) {
     EXPECT_EQ(cfg.thread_pool_size, static_cast<size_t>(8));
     EXPECT_EQ(cfg.max_queue_size, static_cast<size_t>(64));
     EXPECT_EQ(cfg.socket_timeout_seconds, 10);
+    EXPECT_EQ(cfg.max_file_memory_size, static_cast<size_t>(512 * 1024));
+    EXPECT_FALSE(cfg.spool_files_to_disk);
+    EXPECT_EQ(cfg.upload_temp_dir, "");
+    EXPECT_TRUE(cfg.hardware_private_key == nullptr);
     EXPECT_EQ(cfg.ssl_cipher_list, "");
     EXPECT_EQ(cfg.ssl_ciphersuites, "");
     EXPECT_EQ(cfg.ssl_groups_list, "");
@@ -87,4 +91,50 @@ TEST_CASE(TypesSuite, ServerConfigSslCipherConfiguration) {
     EXPECT_EQ(helper_cfg.ssl_groups_list, "P-256");
     EXPECT_EQ(helper_cfg.ssl_cipher_list, "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384");
     EXPECT_EQ(helper_cfg.ssl_ciphersuites, "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256");
+}
+
+TEST_CASE(TypesSuite, UploadedFileSpooledAndStreamOps) {
+    // 1. In-memory stream & get_data
+    UploadedFile mem_file;
+    mem_file.filename = "hello.txt";
+    mem_file.data = "in-memory-payload";
+    EXPECT_TRUE(mem_file.is_in_memory());
+    EXPECT_EQ(mem_file.get_data(), "in-memory-payload");
+    {
+        auto stream = mem_file.open_stream();
+        std::string streamed((std::istreambuf_iterator<char>(*stream)), std::istreambuf_iterator<char>());
+        EXPECT_EQ(streamed, "in-memory-payload");
+    }
+
+    // 2. Spooled temp file save, size, get_data, open_stream, and move_to
+    std::string spool_path = "test_spooled_src.tmp";
+    std::string dest_path = "test_spooled_dst.tmp";
+    {
+        std::ofstream out(spool_path, std::ios::binary);
+        out << "spooled-disk-payload-98765";
+    }
+
+    UploadedFile spooled;
+    spooled.filename = "firmware.bin";
+    spooled.temp_file_path = spool_path;
+    EXPECT_FALSE(spooled.is_in_memory());
+    EXPECT_FALSE(spooled.empty());
+    EXPECT_EQ(spooled.size(), static_cast<size_t>(26));
+    EXPECT_EQ(spooled.get_data(), "spooled-disk-payload-98765");
+    {
+        auto stream = spooled.open_stream();
+        std::string streamed((std::istreambuf_iterator<char>(*stream)), std::istreambuf_iterator<char>());
+        EXPECT_EQ(streamed, "spooled-disk-payload-98765");
+    }
+
+    EXPECT_TRUE(spooled.move_to(dest_path));
+    EXPECT_TRUE(spooled.temp_file_path.empty());
+    std::ifstream moved_in(dest_path, std::ios::binary);
+    EXPECT_TRUE(moved_in.is_open());
+    std::string moved_data((std::istreambuf_iterator<char>(moved_in)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(moved_data, "spooled-disk-payload-98765");
+    moved_in.close();
+
+    std::remove(spool_path.c_str());
+    std::remove(dest_path.c_str());
 }
